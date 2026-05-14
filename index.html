@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Peta Sebaran Bantuan Dekranas - Tenun</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  body { margin: 0; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background: #f4f4f4; color: #333; }
+  .wrap { display: grid; grid-template-columns: 280px 1fr; grid-template-rows: auto 1fr; gap: 10px; height: 100vh; padding: 10px; box-sizing: border-box; overflow: hidden; }
+  .header { grid-column: 1 / span 2; background: #fff; padding: 12px 18px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .right-pane { grid-column: 2; grid-row: 2; display: grid; grid-template-rows: 34vh 1fr; gap: 18px; min-height: 0; min-width: 0; overflow: hidden; }
+  .charts-row { display: grid; grid-template-columns: 1fr 1.4fr 1.4fr; gap: 10px; min-height: 0; overflow: hidden; position: relative; z-index: 2; }
+  .map-container { min-height: 0; min-width: 0; overflow: hidden; position: relative; z-index: 1; }
+  .chart-card { background: #fff; border-radius: 6px; padding: 10px 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+  .chart-card h4 { margin: 0 0 6px; font-size: 12px; color: #2c3e50; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px; border-bottom: 1px solid #eee; padding-bottom: 5px; flex-shrink: 0; }
+  .chart-card .chart-wrap { flex: 1 1 auto; position: relative; min-height: 0; overflow: hidden; }
+  .chart-card canvas { max-width: 100%; max-height: 100%; }
+  .empty-msg { color: #999; font-size: 12px; text-align: center; padding: 30px 10px; }
+  .header h1 { margin: 0; font-size: 18px; color: #2c3e50; font-weight: 600; }
+  .header p { margin: 2px 0 0; font-size: 12px; color: #7f8c8d; }
+  .sidebar { background: #fff; border-radius: 6px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); overflow-y: auto; min-height: 0; }
+  .map-container { background: #fff; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); overflow: hidden; position: relative; min-height: 0; min-width: 0; }
+  #map { width: 100%; height: 100%; }
+  .filter-group { margin-bottom: 18px; }
+  .filter-group h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: #555; margin: 0 0 8px; border-bottom: 1px solid #e1e1e1; padding-bottom: 4px; }
+  .legend-reset { display: block; width: 100%; background: #4a90e2; color: #fff; border: none; border-radius: 4px; font-size: 11px; padding: 6px 8px; cursor: pointer; font-weight: 600; transition: all 0.15s; margin-bottom: 8px; }
+  .legend-reset:hover { background: #3672b8; }
+  .legend-reset:active { transform: scale(0.97); }
+  .legend-reset.dim { opacity: 0.45; }
+  .year-options label { display: flex; align-items: center; padding: 6px 0; cursor: pointer; font-size: 13px; }
+  .year-options input { margin-right: 8px; }
+  .legend { font-size: 11px; line-height: 1.5; }
+  .legend .grad { height: 14px; border-radius: 3px; margin: 4px 0; background: linear-gradient(to right, #fff5eb, #fdd0a2, #fd8d3c, #d94801, #7f2704); border: 1px solid #ccc; }
+  .legend .labels { display: flex; justify-content: space-between; color: #666; }
+  .summary { font-size: 12px; }
+  .summary .row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #eee; }
+  .summary .row b { color: #2c3e50; }
+  .leaflet-tooltip.kab-tip { background: rgba(40, 40, 40, 0.95); color: #fff; border: none; border-radius: 6px; padding: 10px 12px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
+  .leaflet-tooltip.kab-tip:before { display: none; }
+  .leaflet-tooltip.kab-tip .t-title { font-weight: 700; font-size: 13px; margin-bottom: 6px; color: #ffd966; border-bottom: 1px solid rgba(255,255,255,0.2); padding-bottom: 4px; }
+  .leaflet-tooltip.kab-tip .t-row { display: flex; justify-content: space-between; gap: 16px; padding: 2px 0; }
+  .leaflet-tooltip.kab-tip .t-row .k { color: #bbb; }
+  .leaflet-tooltip.kab-tip .t-row .v { color: #fff; font-weight: 600; }
+  .leaflet-tooltip.kab-tip .t-sub { color: #aaa; font-size: 10px; font-style: italic; padding-left: 4px; }
+  select.dropdown { width: 100%; padding: 8px 10px; background: #fff; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; cursor: pointer; color: #2c3e50; }
+  select.dropdown:hover { border-color: #4a90e2; }
+  select.dropdown:focus { outline: none; border-color: #4a90e2; box-shadow: 0 0 0 2px rgba(74,144,226,0.2); }
+  .legend-row { display: flex; align-items: center; padding: 6px 8px; margin: 2px 0; font-size: 12px; border-radius: 4px; cursor: pointer; transition: all 0.15s; border: 1px solid transparent; }
+  .legend-row:hover { background: #f3f7fb; border-color: #cbd9e8; }
+  .legend-row.inactive { opacity: 0.35; }
+  .legend-row.inactive .bar { filter: grayscale(0.7); }
+  .legend-row .bar { display: inline-block; width: 56px; height: 14px; border-radius: 3px; margin-right: 10px; border: 1px solid rgba(0,0,0,0.15); flex-shrink: 0; }
+  .legend-row .lbl { color: #444; user-select: none; }
+  .legend-row i { color: #888; font-size: 11px; font-style: italic; }
+  .legend-hint { margin-top: 8px; font-size: 10px; color: #999; font-style: italic; }
+  .video-link { display: inline-block; margin-top: 12px; padding: 7px 12px; font-size: 12px; color: #fff; background: #4a90e2; border-radius: 4px; text-decoration: none; font-weight: 600; transition: background 0.15s; }
+  .video-link:hover { background: #3672b8; }
+  .video-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9999; align-items: center; justify-content: center; padding: 24px; }
+  .video-modal.show { display: flex; }
+  .video-modal .video-box { background: #000; border-radius: 8px; max-width: 90vw; max-height: 85vh; position: relative; box-shadow: 0 8px 28px rgba(0,0,0,0.5); }
+  .video-modal video { display: block; max-width: 90vw; max-height: 85vh; border-radius: 8px; }
+  .video-modal .video-close { position: absolute; top: -14px; right: -14px; width: 32px; height: 32px; border-radius: 50%; background: #fff; border: none; font-size: 18px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.3); color: #333; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+  .video-modal .video-close:hover { background: #f0f0f0; }
+  .stat-card { background: #f8f9fa; border-left: 3px solid #4a90e2; padding: 8px 10px; margin: 6px 0; border-radius: 3px; }
+  .stat-card .label { font-size: 10px; color: #777; text-transform: uppercase; letter-spacing: 0.4px; }
+  .stat-card .value { font-size: 16px; font-weight: 700; color: #2c3e50; }
+  .stat-card .sub { font-size: 11px; color: #888; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <h1>Peta Sebaran Bantuan Dekranas — Tenun</h1>
+    <p>Program Pendidikan Kecakapan Wirausaha (PKW) · 2023 — 2025 · Heatmap berdasarkan Rata-rata % Merintis Usaha</p>
+  </div>
+  <div class="sidebar">
+    <div class="filter-group">
+      <h3>Filter Tahun Program</h3>
+      <select id="yearSelect" class="dropdown"></select>
+    </div>
+    <div class="filter-group">
+      <h3>Filter Kategori</h3>
+      <select id="kategoriSelect" class="dropdown"></select>
+    </div>
+    <div class="filter-group">
+      <h3>Ringkasan</h3>
+      <div id="summary"></div>
+    </div>
+    <div class="filter-group">
+      <h3>Filter Legenda: % Merintis Usaha</h3>
+      <button id="legendReset" type="button" class="legend-reset" title="Tampilkan semua band">↺ Tampilkan Semua</button>
+      <div class="legend">
+        <div class="legend-row" data-band="low">
+          <span class="bar" style="background:linear-gradient(to right,#922b21,#f5b7b1)"></span>
+          <span class="lbl">0% – 49% <i>(Rendah)</i></span>
+        </div>
+        <div class="legend-row" data-band="mid">
+          <span class="bar" style="background:linear-gradient(to right,#fad7a0,#b9770e)"></span>
+          <span class="lbl">50% – 79% <i>(Sedang)</i></span>
+        </div>
+        <div class="legend-row" data-band="high">
+          <span class="bar" style="background:linear-gradient(to right,#a9dfbf,#196f3d)"></span>
+          <span class="lbl">≥ 80% <i>(Tinggi)</i></span>
+        </div>
+        <div class="legend-hint">Klik 1 band → tampilkan hanya band itu di peta + semua chart. Klik ulang band yang sama → reset ke semua.</div>
+        <div style="margin-top:8px;color:#666;font-size:11px">Ukuran lingkaran ∝ Total Nilai Bantuan</div>
+        <a href="#" id="videoLink" class="video-link">▶ See video</a>
+      </div>
+    </div>
+  </div>
+  <div class="right-pane">
+    <div class="charts-row">
+      <div class="chart-card">
+        <h4>Distribusi Kategori Program</h4>
+        <div class="chart-wrap"><canvas id="chartKategori"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h4>Top 7 Provinsi — % Merintis Usaha</h4>
+        <div class="chart-wrap"><canvas id="chartProvinsi"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h4>Top 7 Provinsi — Jumlah Peserta Didik</h4>
+        <div class="chart-wrap"><canvas id="chartKab"></canvas></div>
+      </div>
+    </div>
+    <div class="map-container">
+      <div id="map"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Video Modal -->
+<div class="video-modal" id="videoModal">
+  <div class="video-box">
+    <button class="video-close" id="videoClose" aria-label="Close">×</button>
+    <video id="videoPlayer" controls preload="metadata">
+      <source src="video.mp4" type="video/mp4">
+      Browser Anda tidak mendukung tag video.
+    </video>
+  </div>
+</div>
+
+<script>
+// === Data dari file Excel ===
+const RAW = [{"TAHUN": 2023, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Samosir", "NAMA_LEMBAGA": "Dekranasda Kabupaten Samosir", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kota Medan", "NAMA_LEMBAGA": "Dekranasda Kota Medan", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Sulawesi Selatan", "KAB_KOTA": "Kab. Wajo", "NAMA_LEMBAGA": "Dekranasda Kabupaten Wajo", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 50.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Banten", "KAB_KOTA": "Kota Serang", "NAMA_LEMBAGA": "Dekranasda Provinsi Banten", "PESERTA": 80.0, "NILAI_BANTUAN": 480000000.0, "MERINTIS": 15.0, "BELUM_MERINTIS": 65.0, "PERSENTASE": 0.1875, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Bengkulu", "KAB_KOTA": "Kota Bengkulu", "NAMA_LEMBAGA": "Dekranasda Provinsi Bengkulu", "PESERTA": 20.0, "NILAI_BANTUAN": 120000000.0, "MERINTIS": 20.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Kepulauan Bangka Belitung", "KAB_KOTA": "Kab. Bangka Tengah", "NAMA_LEMBAGA": "Dekranasda Kab. Bangka Tengah", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Kepulauan Riau", "KAB_KOTA": "Kota Tanjungpinang", "NAMA_LEMBAGA": "Dekranasda Provinsi Kepulauan Riau", "PESERTA": 52.0, "NILAI_BANTUAN": 312000000.0, "MERINTIS": 1.0, "BELUM_MERINTIS": 51.0, "PERSENTASE": 0.0192307692307692, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Lampung", "KAB_KOTA": "Kota Bandar Lampung", "NAMA_LEMBAGA": "Dekranasda Provinsi Lampung", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Barat", "KAB_KOTA": "Kota Bima", "NAMA_LEMBAGA": "Dekranasda Kota Bima", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 24.0, "BELUM_MERINTIS": 6.0, "PERSENTASE": 0.8, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Belu", "NAMA_LEMBAGA": "Dekranasda Kab. Belu", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 30.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Ende", "NAMA_LEMBAGA": "Dekranasda Kab. Ende", "PESERTA": 40.0, "NILAI_BANTUAN": 240000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 40.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Malaka", "NAMA_LEMBAGA": "Dekranasda Kab. Malaka", "PESERTA": 91.0, "NILAI_BANTUAN": 546000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 91.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Manggarai", "NAMA_LEMBAGA": "Dekranasda Kab. Manggarai", "PESERTA": 60.0, "NILAI_BANTUAN": 360000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 60.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Manggarai Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Manggarai Barat", "PESERTA": 70.0, "NILAI_BANTUAN": 420000000.0, "MERINTIS": 2.0, "BELUM_MERINTIS": 68.0, "PERSENTASE": 0.0285714285714286, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sabu Raijua", "NAMA_LEMBAGA": "Dekranasda Kab. Sabu Raijua", "PESERTA": 29.0, "NILAI_BANTUAN": 174000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 29.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sikka", "NAMA_LEMBAGA": "Dekranasda Kab. Sikka", "PESERTA": 43.0, "NILAI_BANTUAN": 258000000.0, "MERINTIS": 43.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Barat", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 30.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Barat Daya", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Barat Daya", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Tengah", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Tengah", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Timur", "NAMA_LEMBAGA": "Dekranasda Sumba Timur", "PESERTA": 20.0, "NILAI_BANTUAN": 120000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 20.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Timor Tengah Selatan", "NAMA_LEMBAGA": "Dekranasda Kab. Timor Tengah Selatan", "PESERTA": 34.0, "NILAI_BANTUAN": 204000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 34.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Timor Tengah Utara", "NAMA_LEMBAGA": "Dekranasda Kab. Timor Tengah Utara", "PESERTA": 44.0, "NILAI_BANTUAN": 264000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 44.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Aceh", "KAB_KOTA": "Kota Banda Aceh", "NAMA_LEMBAGA": "Dekranasda Provinsi Aceh", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 50.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2024, "PROVINSI": "Lampung", "KAB_KOTA": "Kota Bandar Lampung", "NAMA_LEMBAGA": "Dekranasda Provinsi Lampung", "PESERTA": 100.0, "NILAI_BANTUAN": 600000000.0, "MERINTIS": 100.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Lampung", "KAB_KOTA": "Kota Metro", "NAMA_LEMBAGA": "Dekranasda Kota Metro", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 50.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Manggarai Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Manggarai Barat", "PESERTA": 65.0, "NILAI_BANTUAN": 390000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 35.0, "PERSENTASE": 0.461538461538462, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Rote-Ndao", "NAMA_LEMBAGA": "Dekranasda Kab. Rote", "PESERTA": 25.0, "NILAI_BANTUAN": 150000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 25.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Barat", "PESERTA": 31.0, "NILAI_BANTUAN": 186000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 31.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Timor Tengah Utara", "NAMA_LEMBAGA": "Dekranasda Kab. Timor Tengah Utara", "PESERTA": 75.0, "NILAI_BANTUAN": 450000000.0, "MERINTIS": 12.0, "BELUM_MERINTIS": 63.0, "PERSENTASE": 0.16, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Batubara", "NAMA_LEMBAGA": "Dekranasda Kabupaten Batu Bara", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 1.0, "BELUM_MERINTIS": 29.0, "PERSENTASE": 0.0333333333333333, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Deli Serdang", "NAMA_LEMBAGA": "Dekranasda Deli Serdang", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 30.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Samosir", "NAMA_LEMBAGA": "Dekranasda Kabupaten Samosir", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Simalungun", "NAMA_LEMBAGA": "Dekranasda Kabupaten Simalungun", "PESERTA": 40.0, "NILAI_BANTUAN": 240000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 40.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kota Medan", "NAMA_LEMBAGA": "Dekranasda Prov. Sumatera Utara", "PESERTA": 100.0, "NILAI_BANTUAN": 600000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 100.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Bali", "KAB_KOTA": "Kab. Buleleng", "NAMA_LEMBAGA": "Dekranasda Kabupaten Buleleng", "PESERTA": 24.0, "NILAI_BANTUAN": 144000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 24.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Kalimantan Timur", "KAB_KOTA": "Kab. Penajam Paser Utara", "NAMA_LEMBAGA": "Dekranasda kabupaten penajam paser utara", "PESERTA": 25.0, "NILAI_BANTUAN": 150000000.0, "MERINTIS": 8.0, "BELUM_MERINTIS": 17.0, "PERSENTASE": 0.32, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Selatan", "KAB_KOTA": "Kota Palembang", "NAMA_LEMBAGA": "Dekranasda Kota Palembang", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2025, "PROVINSI": "Jawa Timur", "KAB_KOTA": "Kab. Lamongan", "NAMA_LEMBAGA": "Dekranasda Kabupaten Lamongan", "PESERTA": 15.0, "NILAI_BANTUAN": 90000000.0, "MERINTIS": 15.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2025, "PROVINSI": "Sumatera Selatan", "KAB_KOTA": "Kab. Ogan Ilir", "NAMA_LEMBAGA": "Dekranasda Kabupaten Ogan Ilir", "PESERTA": 15.0, "NILAI_BANTUAN": 90000000.0, "MERINTIS": 15.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2025, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Alor", "NAMA_LEMBAGA": "Dekranasda Kab. Alor", "PESERTA": 15.0, "NILAI_BANTUAN": 90000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}];
+
+// === Koordinat Kab/Kota ===
+const COORDS = {
+  "Kab. Alor": [-8.2667, 124.5333],
+  "Kab. Bangka Tengah": [-2.3700, 106.1500],
+  "Kab. Batubara": [3.1500, 99.4000],
+  "Kab. Belu": [-9.1083, 124.8333],
+  "Kab. Buleleng": [-8.1167, 115.0833],
+  "Kab. Deli Serdang": [3.5500, 98.7833],
+  "Kab. Ende": [-8.8500, 121.6500],
+  "Kab. Lamongan": [-7.1167, 112.4167],
+  "Kab. Malaka": [-9.5500, 124.8833],
+  "Kab. Manggarai": [-8.5500, 120.4667],
+  "Kab. Manggarai Barat": [-8.5667, 119.8833],
+  "Kab. Ogan Ilir": [-3.2500, 104.6500],
+  "Kab. Penajam Paser Utara": [-1.2667, 116.8333],
+  "Kab. Rote-Ndao": [-10.7333, 123.1167],
+  "Kab. Sabu Raijua": [-10.5333, 121.8333],
+  "Kab. Samosir": [2.5833, 98.7000],
+  "Kab. Sikka": [-8.6500, 122.2500],
+  "Kab. Simalungun": [2.8667, 99.0500],
+  "Kab. Sumba Barat": [-9.6167, 119.4833],
+  "Kab. Sumba Barat Daya": [-9.5500, 119.0833],
+  "Kab. Sumba Tengah": [-9.5333, 119.7833],
+  "Kab. Sumba Timur": [-9.6333, 120.2500],
+  "Kab. Timor Tengah Selatan": [-9.8500, 124.3667],
+  "Kab. Timor Tengah Utara": [-9.4333, 124.4333],
+  "Kab. Wajo": [-4.0000, 120.1167],
+  "Kota Banda Aceh": [5.5483, 95.3238],
+  "Kota Bandar Lampung": [-5.4500, 105.2667],
+  "Kota Bengkulu": [-3.7928, 102.2608],
+  "Kota Bima": [-8.4604, 118.7270],
+  "Kota Medan": [3.5952, 98.6722],
+  "Kota Metro": [-5.1133, 105.3066],
+  "Kota Palembang": [-2.9909, 104.7565],
+  "Kota Serang": [-6.1167, 106.1500],
+  "Kota Tanjungpinang": [0.9167, 104.4500]
+};
+
+// === Init Map ===
+const map = L.map('map', { zoomControl: true, attributionControl: true }).setView([-2.5, 118.0], 5);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO',
+  subdomains: 'abcd',
+  maxZoom: 19
+}).addTo(map);
+
+let markerLayer = L.layerGroup().addTo(map);
+
+// === Helpers ===
+const fmtIDR = v => 'Rp ' + (v || 0).toLocaleString('id-ID');
+const fmtPct = v => ((v || 0) * 100).toFixed(1) + '%';
+const fmtNum = v => (v || 0).toLocaleString('id-ID');
+
+// Color berdasarkan rata-rata % merintis usaha — gradasi di tiap band
+//   < 50%   → makin mendekati 0% makin MERAH PEKAT (alert)
+//   50–79%  → makin tinggi makin ORANGE PEKAT (makin baik)
+//   ≥ 80%   → makin tinggi makin HIJAU PEKAT (makin baik)
+function lerp(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0]-a[0]) * t),
+    Math.round(a[1] + (b[1]-a[1]) * t),
+    Math.round(a[2] + (b[2]-a[2]) * t),
+  ];
+}
+function rgb(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
+function colorFor(pct) {
+  if (pct >= 0.80) {
+    // 80% → hijau muda (#a9dfbf), 100% → hijau tua (#196f3d)
+    const t = Math.min(1, (pct - 0.80) / 0.20);
+    return rgb(lerp([169, 223, 191], [25, 111, 61], t));
+  }
+  if (pct >= 0.50) {
+    // 50% → orange muda (#fad7a0), 79% → orange tua (#b9770e)
+    const t = (pct - 0.50) / 0.29;
+    return rgb(lerp([250, 215, 160], [185, 119, 14], t));
+  }
+  // 0% → merah tua (#922b21, alert!), 49% → merah muda (#f5b7b1)
+  const t = pct / 0.49;
+  return rgb(lerp([146, 43, 33], [245, 183, 177], t));
+}
+
+// === Aggregation by Kab/Kota ===
+function aggregate(year, kategori) {
+  let filtered = RAW;
+  if (year !== 'ALL') filtered = filtered.filter(r => +r.TAHUN === +year);
+  if (kategori !== 'ALL') filtered = filtered.filter(r => r.KATEGORI === kategori);
+  const grouped = {};
+  filtered.forEach(r => {
+    const k = r.KAB_KOTA;
+    if (!grouped[k]) grouped[k] = {
+      kab: k, provinsi: r.PROVINSI, lembaga: new Set(),
+      total_nilai: 0, total_merintis: 0, total_belum: 0, total_peserta: 0,
+      persen_list: [], n: 0
+    };
+    const g = grouped[k];
+    g.lembaga.add(r.NAMA_LEMBAGA);
+    g.total_nilai += +r.NILAI_BANTUAN || 0;
+    g.total_merintis += +r.MERINTIS || 0;
+    g.total_belum += +r.BELUM_MERINTIS || 0;
+    g.total_peserta += +r.PESERTA || 0;
+    g.persen_list.push(+r.PERSENTASE || 0);
+    g.n++;
+  });
+  return Object.values(grouped).map(g => ({
+    ...g,
+    avg_persen: g.persen_list.reduce((a,b) => a+b, 0) / (g.persen_list.length || 1),
+    lembaga_count: g.lembaga.size,
+    total_aktivitas: g.total_merintis + g.total_belum
+  }));
+}
+
+// === State ===
+let activeBands = new Set(['low','mid','high']);
+
+function bandOf(pct) {
+  if (pct >= 0.80) return 'high';
+  if (pct >= 0.50) return 'mid';
+  return 'low';
+}
+
+// === Chart instances (so we can update/destroy on re-render) ===
+let chartKategori, chartProvinsi, chartKab;
+Chart.defaults.font.family = "'Segoe UI', Tahoma, Arial, sans-serif";
+Chart.defaults.font.size = 11;
+Chart.defaults.color = '#444';
+
+function getFilteredRecords() {
+  const year = document.getElementById('yearSelect').value;
+  const kategori = document.getElementById('kategoriSelect').value;
+  let rs = RAW;
+  if (year !== 'ALL') rs = rs.filter(r => +r.TAHUN === +year);
+  if (kategori !== 'ALL') rs = rs.filter(r => r.KATEGORI === kategori);
+  return rs;
+}
+
+function renderChartKategori() {
+  const rs = getFilteredRecords()
+    .filter(r => activeBands.has(bandOf(+r.PERSENTASE || 0)));
+  const counts = {};
+  rs.forEach(r => { counts[r.KATEGORI] = (counts[r.KATEGORI] || 0) + 1; });
+  const labels = Object.keys(counts);
+  const values = labels.map(k => counts[k]);
+  const palette = { 'Silver': '#bdc3c7', 'Gold': '#f1c40f', 'Bronze': '#cd7f32', 'Platinum': '#7f8c8d' };
+  const colors = labels.map(k => palette[k] || '#4a90e2');
+  const ctx = document.getElementById('chartKategori').getContext('2d');
+  if (chartKategori) chartKategori.destroy();
+  chartKategori = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels, datasets: [{ data: values, backgroundColor: colors, borderColor: '#fff', borderWidth: 2 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, padding: 8 } },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const total = values.reduce((a,b)=>a+b,0);
+              const v = ctx.parsed; const pct = total ? (v/total*100).toFixed(1) : 0;
+              return `${ctx.label}: ${v} program (${pct}%)`;
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+function topNByPercent(records, groupKey, n) {
+  const grouped = {};
+  records.forEach(r => {
+    const k = r[groupKey];
+    if (!grouped[k]) grouped[k] = { merintis: 0, belum: 0, peserta: 0 };
+    grouped[k].merintis += +r.MERINTIS || 0;
+    grouped[k].belum += +r.BELUM_MERINTIS || 0;
+    grouped[k].peserta += +r.PESERTA || 0;
+  });
+  const arr = Object.entries(grouped).map(([name, v]) => {
+    const denom = v.merintis + v.belum;
+    return {
+      name,
+      pct: denom > 0 ? v.merintis / denom : 0,
+      merintis: v.merintis, belum: v.belum, peserta: v.peserta
+    };
+  }).filter(x => (x.merintis + x.belum) > 0)
+    // Apply legend band filter — only include groups whose % falls in an active band
+    .filter(x => activeBands.has(bandOf(x.pct)));
+  // Sort by pct desc, tiebreak by total peserta desc
+  arr.sort((a,b) => b.pct - a.pct || b.peserta - a.peserta);
+  return arr.slice(0, n);
+}
+
+function renderBarChart(canvasId, refVar, records, groupKey, title) {
+  const top = topNByPercent(records, groupKey, 7);
+  const labels = top.map(x => x.name);
+  const values = top.map(x => +(x.pct * 100).toFixed(1));
+  const colors = top.map(x => colorFor(x.pct));
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  if (refVar && refVar.destroy) refVar.destroy();
+  return new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [{ label: '% Merintis', data: values, backgroundColor: colors, borderColor: '#333', borderWidth: 0.5, borderRadius: 3 }] },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      layout: { padding: { right: 30 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const d = top[ctx.dataIndex];
+              return [
+                `% Merintis: ${ctx.parsed.x.toFixed(1)}%`,
+                `Merintis: ${d.merintis.toLocaleString('id-ID')}`,
+                `Belum: ${d.belum.toLocaleString('id-ID')}`,
+                `Peserta: ${d.peserta.toLocaleString('id-ID')}`
+              ];
+            }
+          }
+        }
+      },
+      scales: {
+        x: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%', font: { size: 10 } }, grid: { color: '#eee' } },
+        y: { ticks: { autoSkip: false, font: { size: 10 }, callback: function(v) {
+          const lab = this.getLabelForValue(v);
+          return lab.length > 18 ? lab.substring(0, 17) + '…' : lab;
+        } }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+// Top-N provinces by total peserta didik (filtered by active bands at province-level avg pct)
+function renderProvinsiPeserta(canvasId) {
+  const rs = getFilteredRecords();
+  const grouped = {};
+  rs.forEach(r => {
+    const k = r.PROVINSI;
+    if (!grouped[k]) grouped[k] = { merintis: 0, belum: 0, peserta: 0 };
+    grouped[k].merintis += +r.MERINTIS || 0;
+    grouped[k].belum += +r.BELUM_MERINTIS || 0;
+    grouped[k].peserta += +r.PESERTA || 0;
+  });
+  const arr = Object.entries(grouped).map(([name, v]) => {
+    const denom = v.merintis + v.belum;
+    return {
+      name, peserta: v.peserta,
+      merintis: v.merintis, belum: v.belum,
+      pct: denom > 0 ? v.merintis / denom : 0
+    };
+  })
+    .filter(x => x.peserta > 0)
+    .filter(x => activeBands.has(bandOf(x.pct)));
+  arr.sort((a,b) => b.peserta - a.peserta);
+  const top = arr.slice(0, 7);
+  const labels = top.map(x => x.name);
+  const values = top.map(x => x.peserta);
+  const colors = top.map(x => colorFor(x.pct));
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  if (chartKab) chartKab.destroy();
+  chartKab = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [{ label: 'Peserta Didik', data: values, backgroundColor: colors, borderColor: '#333', borderWidth: 0.5, borderRadius: 3 }] },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      layout: { padding: { right: 30 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const d = top[ctx.dataIndex];
+              return [
+                `Peserta Didik: ${d.peserta.toLocaleString('id-ID')}`,
+                `Merintis: ${d.merintis.toLocaleString('id-ID')} (${(d.pct*100).toFixed(1)}%)`,
+                `Belum: ${d.belum.toLocaleString('id-ID')}`
+              ];
+            }
+          }
+        }
+      },
+      scales: {
+        x: { beginAtZero: true, ticks: { font: { size: 10 }, callback: v => v.toLocaleString('id-ID') }, grid: { color: '#eee' } },
+        y: { ticks: { autoSkip: false, font: { size: 10 }, callback: function(v) {
+          const lab = this.getLabelForValue(v);
+          return lab.length > 18 ? lab.substring(0, 17) + '…' : lab;
+        } }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+function renderCharts() {
+  const rs = getFilteredRecords();
+  renderChartKategori();
+  if (chartProvinsi) chartProvinsi.destroy();
+  chartProvinsi = renderBarChart('chartProvinsi', null, rs, 'PROVINSI', 'Provinsi');
+  renderProvinsiPeserta('chartKab');
+}
+
+// === Render ===
+function render() {
+  const year = document.getElementById('yearSelect').value;
+  const kategori = document.getElementById('kategoriSelect').value;
+  markerLayer.clearLayers();
+  const data = aggregate(year, kategori);
+  renderCharts();
+
+  // Sidebar summary
+  const totals = data.reduce((acc, d) => {
+    acc.nilai += d.total_nilai;
+    acc.merintis += d.total_merintis;
+    acc.belum += d.total_belum;
+    acc.peserta += d.total_peserta;
+    acc.lembaga += d.lembaga_count;
+    return acc;
+  }, { nilai: 0, merintis: 0, belum: 0, peserta: 0, lembaga: 0 });
+  const totalPeserta = totals.merintis + totals.belum;
+  const overallPct = totalPeserta > 0 ? totals.merintis / totalPeserta : 0;
+  document.getElementById('summary').innerHTML = `
+    <div class="stat-card"><div class="label">Total Nilai Bantuan</div>
+      <div class="value">${fmtIDR(totals.nilai)}</div></div>
+    <div class="stat-card"><div class="label">Lembaga Penerima</div>
+      <div class="value">${totals.lembaga}</div>
+      <div class="sub">di ${data.length} kab/kota</div></div>
+    <div class="stat-card"><div class="label">Total Peserta Didik</div>
+      <div class="value">${fmtNum(totals.peserta)}</div></div>
+    <div class="stat-card"><div class="label">Merintis Usaha</div>
+      <div class="value">${fmtNum(totals.merintis)}</div>
+      <div class="sub">${fmtPct(overallPct)} dari ${fmtNum(totalPeserta)} peserta</div></div>
+    <div class="stat-card"><div class="label">Belum Merintis</div>
+      <div class="value">${fmtNum(totals.belum)}</div></div>
+  `;
+
+  if (data.length === 0) return;
+
+  // Add markers (filtered by active bands)
+  data.forEach(d => {
+    if (!activeBands.has(bandOf(d.avg_persen))) return;
+    const c = COORDS[d.kab];
+    if (!c) { console.warn('Missing coords for', d.kab); return; }
+    // Radius scales with nilai bantuan (sqrt scaling)
+    const radius = Math.max(8, Math.sqrt(d.total_nilai / 5e7) * 4);
+    const fill = colorFor(d.avg_persen);
+    const marker = L.circleMarker(c, {
+      radius: radius,
+      fillColor: fill,
+      color: '#333',
+      weight: 1,
+      opacity: 0.9,
+      fillOpacity: 0.82
+    }).addTo(markerLayer);
+    const tip = `
+      <div class="t-title">${d.kab}</div>
+      <div class="t-row"><span class="k">Provinsi</span><span class="v">${d.provinsi}</span></div>
+      <div class="t-row"><span class="k">Total Nilai Bantuan</span><span class="v">${fmtIDR(d.total_nilai)}</span></div>
+      <div class="t-row"><span class="k">Jumlah Peserta Didik</span><span class="v">${fmtNum(d.total_peserta)}</span></div>
+      <div class="t-row"><span class="k">Jumlah Merintis Usaha</span><span class="v">${fmtNum(d.total_merintis)} <span class="t-sub">(${fmtPct(d.avg_persen)})</span></span></div>
+      <div class="t-row"><span class="k">Jumlah Belum Merintis</span><span class="v">${fmtNum(d.total_belum)}</span></div>
+      <div class="t-row"><span class="k">Lembaga Penerima</span><span class="v">${d.lembaga_count}</span></div>
+    `;
+    marker.bindTooltip(tip, { className: 'kab-tip', direction: 'top', sticky: true, opacity: 1 });
+  });
+}
+
+// === Dropdown filter setup ===
+function setupFilters() {
+  const years = [...new Set(RAW.map(r => +r.TAHUN))].sort();
+  const kats = [...new Set(RAW.map(r => r.KATEGORI))].sort();
+
+  const ySel = document.getElementById('yearSelect');
+  ySel.innerHTML = '<option value="ALL">Semua Tahun</option>' +
+    years.map(y => `<option value="${y}">Tahun ${y}</option>`).join('');
+  ySel.addEventListener('change', render);
+
+  const kSel = document.getElementById('kategoriSelect');
+  kSel.innerHTML = '<option value="ALL">Semua Kategori</option>' +
+    kats.map(k => `<option value="${k}">${k}</option>`).join('');
+  kSel.addEventListener('change', render);
+
+  function syncLegendUI() {
+    document.querySelectorAll('.legend-row[data-band]').forEach(x => {
+      x.classList.toggle('inactive', !activeBands.has(x.dataset.band));
+    });
+    const allOn = activeBands.size === 3;
+    document.getElementById('legendReset').classList.toggle('dim', allOn);
+  }
+
+  // Clickable legend bands — SINGLE-SELECT behaviour
+  // - Klik band saat semua aktif → tampilkan HANYA band itu
+  // - Klik band yang sudah single-active → reset ke semua band
+  // - Klik band lain saat satu band aktif → switch ke band itu saja
+  document.querySelectorAll('.legend-row[data-band]').forEach(el => {
+    el.addEventListener('click', () => {
+      const band = el.dataset.band;
+      const isolated = activeBands.size === 1 && activeBands.has(band);
+      if (isolated) activeBands = new Set(['low','mid','high']);
+      else activeBands = new Set([band]);
+      syncLegendUI();
+      render();
+    });
+  });
+
+  // "All" button → reset ke semua band
+  const resetBtn = document.getElementById('legendReset');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      activeBands = new Set(['low','mid','high']);
+      syncLegendUI();
+      render();
+    });
+  }
+
+  syncLegendUI();
+}
+
+setupFilters();
+render();
+
+// === Video popup handler ===
+(function setupVideo() {
+  const link = document.getElementById('videoLink');
+  const modal = document.getElementById('videoModal');
+  const closeBtn = document.getElementById('videoClose');
+  const player = document.getElementById('videoPlayer');
+  function open() { modal.classList.add('show'); try { player.play(); } catch(e){} }
+  function close() { modal.classList.remove('show'); player.pause(); player.currentTime = 0; }
+  link.addEventListener('click', e => { e.preventDefault(); open(); });
+  closeBtn.addEventListener('click', close);
+  modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.classList.contains('show')) close(); });
+})();
+// Trigger Leaflet to recompute size after the grid is laid out
+function nudgeMap() { map.invalidateSize(); }
+requestAnimationFrame(nudgeMap);
+setTimeout(nudgeMap, 100);
+setTimeout(nudgeMap, 400);
+window.addEventListener('resize', nudgeMap);
+window.addEventListener('load', nudgeMap);
+// Observe map container size changes (e.g. when charts re-render)
+if (window.ResizeObserver) {
+  new ResizeObserver(nudgeMap).observe(document.querySelector('.map-container'));
+}
+</script>
+</body>
+</html>
