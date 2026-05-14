@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
   body { margin: 0; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background: #f4f4f4; color: #333; }
   .wrap { display: grid; grid-template-columns: 280px 1fr; grid-template-rows: auto 1fr; gap: 10px; height: 100vh; padding: 10px; box-sizing: border-box; overflow: hidden; }
@@ -55,6 +56,15 @@
   .legend-row .lbl { color: #444; user-select: none; }
   .legend-row i { color: #888; font-size: 11px; font-style: italic; }
   .legend-hint { margin-top: 8px; font-size: 10px; color: #999; font-style: italic; }
+  .data-source-label { font-size: 11px; color: #555; background: #f8f9fa; padding: 6px 8px; border-radius: 3px; margin-bottom: 8px; border-left: 3px solid #27ae60; }
+  .data-source-label.custom { border-left-color: #f39c12; }
+  .upload-btn { display: block; width: 100%; padding: 8px 10px; background: #27ae60; color: #fff; text-align: center; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.15s; box-sizing: border-box; }
+  .upload-btn:hover { background: #1e8449; }
+  .reset-data-btn { width: 100%; margin-top: 6px; padding: 6px 10px; background: #ecf0f1; color: #555; border: 1px solid #ccc; border-radius: 4px; font-size: 11px; cursor: pointer; transition: all 0.15s; }
+  .reset-data-btn:hover { background: #e74c3c; color: #fff; border-color: #c0392b; }
+  .upload-status { margin-top: 6px; font-size: 11px; color: #555; min-height: 14px; }
+  .upload-status.error { color: #c0392b; }
+  .upload-status.success { color: #27ae60; }
   .video-link { display: inline-block; margin-top: 12px; padding: 7px 12px; font-size: 12px; color: #fff; background: #4a90e2; border-radius: 4px; text-decoration: none; font-weight: 600; transition: background 0.15s; }
   .video-link:hover { background: #3672b8; }
   .video-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9999; align-items: center; justify-content: center; padding: 24px; }
@@ -76,6 +86,13 @@
     <p>Program Pendidikan Kecakapan Wirausaha (PKW) · 2023 — 2025 · Heatmap berdasarkan Rata-rata % Merintis Usaha</p>
   </div>
   <div class="sidebar">
+    <div class="filter-group data-source">
+      <h3>Sumber Data</h3>
+      <div id="dataSourceLabel" class="data-source-label">Memuat data.xlsx…</div>
+      <label for="excelUpload" class="upload-btn">📂 Upload Manual (offline)</label>
+      <input type="file" id="excelUpload" accept=".xlsx,.xls" style="display:none">
+      <div id="uploadStatus" class="upload-status"></div>
+    </div>
     <div class="filter-group">
       <h3>Filter Tahun Program</h3>
       <select id="yearSelect" class="dropdown"></select>
@@ -143,8 +160,8 @@
 </div>
 
 <script>
-// === Data dari file Excel ===
-const RAW = [{"TAHUN": 2023, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Samosir", "NAMA_LEMBAGA": "Dekranasda Kabupaten Samosir", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kota Medan", "NAMA_LEMBAGA": "Dekranasda Kota Medan", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Sulawesi Selatan", "KAB_KOTA": "Kab. Wajo", "NAMA_LEMBAGA": "Dekranasda Kabupaten Wajo", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 50.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Banten", "KAB_KOTA": "Kota Serang", "NAMA_LEMBAGA": "Dekranasda Provinsi Banten", "PESERTA": 80.0, "NILAI_BANTUAN": 480000000.0, "MERINTIS": 15.0, "BELUM_MERINTIS": 65.0, "PERSENTASE": 0.1875, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Bengkulu", "KAB_KOTA": "Kota Bengkulu", "NAMA_LEMBAGA": "Dekranasda Provinsi Bengkulu", "PESERTA": 20.0, "NILAI_BANTUAN": 120000000.0, "MERINTIS": 20.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Kepulauan Bangka Belitung", "KAB_KOTA": "Kab. Bangka Tengah", "NAMA_LEMBAGA": "Dekranasda Kab. Bangka Tengah", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Kepulauan Riau", "KAB_KOTA": "Kota Tanjungpinang", "NAMA_LEMBAGA": "Dekranasda Provinsi Kepulauan Riau", "PESERTA": 52.0, "NILAI_BANTUAN": 312000000.0, "MERINTIS": 1.0, "BELUM_MERINTIS": 51.0, "PERSENTASE": 0.0192307692307692, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Lampung", "KAB_KOTA": "Kota Bandar Lampung", "NAMA_LEMBAGA": "Dekranasda Provinsi Lampung", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Barat", "KAB_KOTA": "Kota Bima", "NAMA_LEMBAGA": "Dekranasda Kota Bima", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 24.0, "BELUM_MERINTIS": 6.0, "PERSENTASE": 0.8, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Belu", "NAMA_LEMBAGA": "Dekranasda Kab. Belu", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 30.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Ende", "NAMA_LEMBAGA": "Dekranasda Kab. Ende", "PESERTA": 40.0, "NILAI_BANTUAN": 240000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 40.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Malaka", "NAMA_LEMBAGA": "Dekranasda Kab. Malaka", "PESERTA": 91.0, "NILAI_BANTUAN": 546000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 91.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Manggarai", "NAMA_LEMBAGA": "Dekranasda Kab. Manggarai", "PESERTA": 60.0, "NILAI_BANTUAN": 360000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 60.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Manggarai Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Manggarai Barat", "PESERTA": 70.0, "NILAI_BANTUAN": 420000000.0, "MERINTIS": 2.0, "BELUM_MERINTIS": 68.0, "PERSENTASE": 0.0285714285714286, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sabu Raijua", "NAMA_LEMBAGA": "Dekranasda Kab. Sabu Raijua", "PESERTA": 29.0, "NILAI_BANTUAN": 174000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 29.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sikka", "NAMA_LEMBAGA": "Dekranasda Kab. Sikka", "PESERTA": 43.0, "NILAI_BANTUAN": 258000000.0, "MERINTIS": 43.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Barat", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 30.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Barat Daya", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Barat Daya", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Tengah", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Tengah", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Timur", "NAMA_LEMBAGA": "Dekranasda Sumba Timur", "PESERTA": 20.0, "NILAI_BANTUAN": 120000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 20.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Timor Tengah Selatan", "NAMA_LEMBAGA": "Dekranasda Kab. Timor Tengah Selatan", "PESERTA": 34.0, "NILAI_BANTUAN": 204000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 34.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Timor Tengah Utara", "NAMA_LEMBAGA": "Dekranasda Kab. Timor Tengah Utara", "PESERTA": 44.0, "NILAI_BANTUAN": 264000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 44.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Aceh", "KAB_KOTA": "Kota Banda Aceh", "NAMA_LEMBAGA": "Dekranasda Provinsi Aceh", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 50.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2024, "PROVINSI": "Lampung", "KAB_KOTA": "Kota Bandar Lampung", "NAMA_LEMBAGA": "Dekranasda Provinsi Lampung", "PESERTA": 100.0, "NILAI_BANTUAN": 600000000.0, "MERINTIS": 100.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Lampung", "KAB_KOTA": "Kota Metro", "NAMA_LEMBAGA": "Dekranasda Kota Metro", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 50.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Manggarai Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Manggarai Barat", "PESERTA": 65.0, "NILAI_BANTUAN": 390000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 35.0, "PERSENTASE": 0.461538461538462, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Rote-Ndao", "NAMA_LEMBAGA": "Dekranasda Kab. Rote", "PESERTA": 25.0, "NILAI_BANTUAN": 150000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 25.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Barat", "PESERTA": 31.0, "NILAI_BANTUAN": 186000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 31.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Timor Tengah Utara", "NAMA_LEMBAGA": "Dekranasda Kab. Timor Tengah Utara", "PESERTA": 75.0, "NILAI_BANTUAN": 450000000.0, "MERINTIS": 12.0, "BELUM_MERINTIS": 63.0, "PERSENTASE": 0.16, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Batubara", "NAMA_LEMBAGA": "Dekranasda Kabupaten Batu Bara", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 1.0, "BELUM_MERINTIS": 29.0, "PERSENTASE": 0.0333333333333333, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Deli Serdang", "NAMA_LEMBAGA": "Dekranasda Deli Serdang", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 30.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Samosir", "NAMA_LEMBAGA": "Dekranasda Kabupaten Samosir", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Simalungun", "NAMA_LEMBAGA": "Dekranasda Kabupaten Simalungun", "PESERTA": 40.0, "NILAI_BANTUAN": 240000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 40.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kota Medan", "NAMA_LEMBAGA": "Dekranasda Prov. Sumatera Utara", "PESERTA": 100.0, "NILAI_BANTUAN": 600000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 100.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Bali", "KAB_KOTA": "Kab. Buleleng", "NAMA_LEMBAGA": "Dekranasda Kabupaten Buleleng", "PESERTA": 24.0, "NILAI_BANTUAN": 144000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 24.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Kalimantan Timur", "KAB_KOTA": "Kab. Penajam Paser Utara", "NAMA_LEMBAGA": "Dekranasda kabupaten penajam paser utara", "PESERTA": 25.0, "NILAI_BANTUAN": 150000000.0, "MERINTIS": 8.0, "BELUM_MERINTIS": 17.0, "PERSENTASE": 0.32, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Selatan", "KAB_KOTA": "Kota Palembang", "NAMA_LEMBAGA": "Dekranasda Kota Palembang", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2025, "PROVINSI": "Jawa Timur", "KAB_KOTA": "Kab. Lamongan", "NAMA_LEMBAGA": "Dekranasda Kabupaten Lamongan", "PESERTA": 15.0, "NILAI_BANTUAN": 90000000.0, "MERINTIS": 15.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2025, "PROVINSI": "Sumatera Selatan", "KAB_KOTA": "Kab. Ogan Ilir", "NAMA_LEMBAGA": "Dekranasda Kabupaten Ogan Ilir", "PESERTA": 15.0, "NILAI_BANTUAN": 90000000.0, "MERINTIS": 15.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2025, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Alor", "NAMA_LEMBAGA": "Dekranasda Kab. Alor", "PESERTA": 15.0, "NILAI_BANTUAN": 90000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}];
+// === Data dari file Excel (default embedded — bisa di-override dengan fetch data.xlsx) ===
+let RAW = [{"TAHUN": 2023, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Samosir", "NAMA_LEMBAGA": "Dekranasda Kabupaten Samosir", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kota Medan", "NAMA_LEMBAGA": "Dekranasda Kota Medan", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Sulawesi Selatan", "KAB_KOTA": "Kab. Wajo", "NAMA_LEMBAGA": "Dekranasda Kabupaten Wajo", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 50.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Banten", "KAB_KOTA": "Kota Serang", "NAMA_LEMBAGA": "Dekranasda Provinsi Banten", "PESERTA": 80.0, "NILAI_BANTUAN": 480000000.0, "MERINTIS": 15.0, "BELUM_MERINTIS": 65.0, "PERSENTASE": 0.1875, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Bengkulu", "KAB_KOTA": "Kota Bengkulu", "NAMA_LEMBAGA": "Dekranasda Provinsi Bengkulu", "PESERTA": 20.0, "NILAI_BANTUAN": 120000000.0, "MERINTIS": 20.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Kepulauan Bangka Belitung", "KAB_KOTA": "Kab. Bangka Tengah", "NAMA_LEMBAGA": "Dekranasda Kab. Bangka Tengah", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Kepulauan Riau", "KAB_KOTA": "Kota Tanjungpinang", "NAMA_LEMBAGA": "Dekranasda Provinsi Kepulauan Riau", "PESERTA": 52.0, "NILAI_BANTUAN": 312000000.0, "MERINTIS": 1.0, "BELUM_MERINTIS": 51.0, "PERSENTASE": 0.0192307692307692, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Lampung", "KAB_KOTA": "Kota Bandar Lampung", "NAMA_LEMBAGA": "Dekranasda Provinsi Lampung", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Barat", "KAB_KOTA": "Kota Bima", "NAMA_LEMBAGA": "Dekranasda Kota Bima", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 24.0, "BELUM_MERINTIS": 6.0, "PERSENTASE": 0.8, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Belu", "NAMA_LEMBAGA": "Dekranasda Kab. Belu", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 30.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Ende", "NAMA_LEMBAGA": "Dekranasda Kab. Ende", "PESERTA": 40.0, "NILAI_BANTUAN": 240000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 40.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Malaka", "NAMA_LEMBAGA": "Dekranasda Kab. Malaka", "PESERTA": 91.0, "NILAI_BANTUAN": 546000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 91.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Manggarai", "NAMA_LEMBAGA": "Dekranasda Kab. Manggarai", "PESERTA": 60.0, "NILAI_BANTUAN": 360000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 60.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Manggarai Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Manggarai Barat", "PESERTA": 70.0, "NILAI_BANTUAN": 420000000.0, "MERINTIS": 2.0, "BELUM_MERINTIS": 68.0, "PERSENTASE": 0.0285714285714286, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sabu Raijua", "NAMA_LEMBAGA": "Dekranasda Kab. Sabu Raijua", "PESERTA": 29.0, "NILAI_BANTUAN": 174000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 29.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sikka", "NAMA_LEMBAGA": "Dekranasda Kab. Sikka", "PESERTA": 43.0, "NILAI_BANTUAN": 258000000.0, "MERINTIS": 43.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Barat", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 30.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Barat Daya", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Barat Daya", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Tengah", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Tengah", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Timur", "NAMA_LEMBAGA": "Dekranasda Sumba Timur", "PESERTA": 20.0, "NILAI_BANTUAN": 120000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 20.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Timor Tengah Selatan", "NAMA_LEMBAGA": "Dekranasda Kab. Timor Tengah Selatan", "PESERTA": 34.0, "NILAI_BANTUAN": 204000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 34.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Timor Tengah Utara", "NAMA_LEMBAGA": "Dekranasda Kab. Timor Tengah Utara", "PESERTA": 44.0, "NILAI_BANTUAN": 264000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 44.0, "PERSENTASE": 0.0, "KATEGORI": "Silver"}, {"TAHUN": 2023, "PROVINSI": "Aceh", "KAB_KOTA": "Kota Banda Aceh", "NAMA_LEMBAGA": "Dekranasda Provinsi Aceh", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 50.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Silver"}, {"TAHUN": 2024, "PROVINSI": "Lampung", "KAB_KOTA": "Kota Bandar Lampung", "NAMA_LEMBAGA": "Dekranasda Provinsi Lampung", "PESERTA": 100.0, "NILAI_BANTUAN": 600000000.0, "MERINTIS": 100.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Lampung", "KAB_KOTA": "Kota Metro", "NAMA_LEMBAGA": "Dekranasda Kota Metro", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 50.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Manggarai Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Manggarai Barat", "PESERTA": 65.0, "NILAI_BANTUAN": 390000000.0, "MERINTIS": 30.0, "BELUM_MERINTIS": 35.0, "PERSENTASE": 0.461538461538462, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Rote-Ndao", "NAMA_LEMBAGA": "Dekranasda Kab. Rote", "PESERTA": 25.0, "NILAI_BANTUAN": 150000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 25.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Sumba Barat", "NAMA_LEMBAGA": "Dekranasda Kab. Sumba Barat", "PESERTA": 31.0, "NILAI_BANTUAN": 186000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 31.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Timor Tengah Utara", "NAMA_LEMBAGA": "Dekranasda Kab. Timor Tengah Utara", "PESERTA": 75.0, "NILAI_BANTUAN": 450000000.0, "MERINTIS": 12.0, "BELUM_MERINTIS": 63.0, "PERSENTASE": 0.16, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Batubara", "NAMA_LEMBAGA": "Dekranasda Kabupaten Batu Bara", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 1.0, "BELUM_MERINTIS": 29.0, "PERSENTASE": 0.0333333333333333, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Deli Serdang", "NAMA_LEMBAGA": "Dekranasda Deli Serdang", "PESERTA": 30.0, "NILAI_BANTUAN": 180000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 30.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Samosir", "NAMA_LEMBAGA": "Dekranasda Kabupaten Samosir", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kab. Simalungun", "NAMA_LEMBAGA": "Dekranasda Kabupaten Simalungun", "PESERTA": 40.0, "NILAI_BANTUAN": 240000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 40.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Utara", "KAB_KOTA": "Kota Medan", "NAMA_LEMBAGA": "Dekranasda Prov. Sumatera Utara", "PESERTA": 100.0, "NILAI_BANTUAN": 600000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 100.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Bali", "KAB_KOTA": "Kab. Buleleng", "NAMA_LEMBAGA": "Dekranasda Kabupaten Buleleng", "PESERTA": 24.0, "NILAI_BANTUAN": 144000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 24.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Kalimantan Timur", "KAB_KOTA": "Kab. Penajam Paser Utara", "NAMA_LEMBAGA": "Dekranasda kabupaten penajam paser utara", "PESERTA": 25.0, "NILAI_BANTUAN": 150000000.0, "MERINTIS": 8.0, "BELUM_MERINTIS": 17.0, "PERSENTASE": 0.32, "KATEGORI": "Gold"}, {"TAHUN": 2024, "PROVINSI": "Sumatera Selatan", "KAB_KOTA": "Kota Palembang", "NAMA_LEMBAGA": "Dekranasda Kota Palembang", "PESERTA": 50.0, "NILAI_BANTUAN": 300000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 50.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}, {"TAHUN": 2025, "PROVINSI": "Jawa Timur", "KAB_KOTA": "Kab. Lamongan", "NAMA_LEMBAGA": "Dekranasda Kabupaten Lamongan", "PESERTA": 15.0, "NILAI_BANTUAN": 90000000.0, "MERINTIS": 15.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2025, "PROVINSI": "Sumatera Selatan", "KAB_KOTA": "Kab. Ogan Ilir", "NAMA_LEMBAGA": "Dekranasda Kabupaten Ogan Ilir", "PESERTA": 15.0, "NILAI_BANTUAN": 90000000.0, "MERINTIS": 15.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 1.0, "KATEGORI": "Gold"}, {"TAHUN": 2025, "PROVINSI": "Nusa Tenggara Timur", "KAB_KOTA": "Kab. Alor", "NAMA_LEMBAGA": "Dekranasda Kab. Alor", "PESERTA": 15.0, "NILAI_BANTUAN": 90000000.0, "MERINTIS": 0.0, "BELUM_MERINTIS": 0.0, "PERSENTASE": 0.0, "KATEGORI": "Gold"}];
 
 // === Koordinat Kab/Kota ===
 const COORDS = {
@@ -592,6 +609,110 @@ window.addEventListener('load', nudgeMap);
 if (window.ResizeObserver) {
   new ResizeObserver(nudgeMap).observe(document.querySelector('.map-container'));
 }
+
+// === Live data: baca data.xlsx dari repo (GitHub Pages) ===
+// Struktur Excel: Sheet1, header di baris ke-5 (index 4).
+// Kolom: NO | TAHUN | KATEGORI | USER | SK TAHAP | PROVINSI | KAB/KOTA | NAMA LEMBAGA | JENIS | PESERTA | NILAI BANTUAN | MERINTIS | BELUM MERINTIS | BELUM MENGISI | PERSENTASE
+function parseXLSXBuffer(buf) {
+  const wb = XLSX.read(buf, { type: 'array' });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
+  const data = [];
+  for (let i = 5; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || r[1] == null || r[6] == null) continue;
+    const tahun = parseInt(r[1], 10);
+    if (isNaN(tahun)) continue;
+    data.push({
+      TAHUN: tahun,
+      KATEGORI: String(r[2] || '').trim(),
+      PROVINSI: String(r[5] || '').trim(),
+      KAB_KOTA: String(r[6] || '').trim(),
+      NAMA_LEMBAGA: String(r[7] || '').trim(),
+      PESERTA: +r[9] || 0,
+      NILAI_BANTUAN: +r[10] || 0,
+      MERINTIS: +r[11] || 0,
+      BELUM_MERINTIS: +r[12] || 0,
+      PERSENTASE: +r[14] || 0
+    });
+  }
+  return data;
+}
+
+function rebuildDropdownOptions() {
+  const years = [...new Set(RAW.map(r => +r.TAHUN))].sort();
+  const kats  = [...new Set(RAW.map(r => r.KATEGORI).filter(k => k))].sort();
+  const ySel = document.getElementById('yearSelect');
+  const oldY = ySel.value || 'ALL';
+  ySel.innerHTML = '<option value="ALL">Semua Tahun</option>' +
+    years.map(y => `<option value="${y}">Tahun ${y}</option>`).join('');
+  ySel.value = [...ySel.options].some(o => o.value === oldY) ? oldY : 'ALL';
+  const kSel = document.getElementById('kategoriSelect');
+  const oldK = kSel.value || 'ALL';
+  kSel.innerHTML = '<option value="ALL">Semua Kategori</option>' +
+    kats.map(k => `<option value="${k}">${k}</option>`).join('');
+  kSel.value = [...kSel.options].some(o => o.value === oldK) ? oldK : 'ALL';
+}
+
+function setDataSourceLabel(text, isCustom) {
+  const el = document.getElementById('dataSourceLabel');
+  el.textContent = text;
+  el.classList.toggle('custom', !!isCustom);
+}
+
+function setUploadStatus(text, type) {
+  const el = document.getElementById('uploadStatus');
+  el.textContent = text || '';
+  el.className = 'upload-status' + (type ? ' ' + type : '');
+}
+
+function refreshAll() {
+  rebuildDropdownOptions();
+  render();
+  setTimeout(nudgeMap, 50);
+}
+
+// Cache-buster so push baru selalu ke-fetch
+async function loadXLSXFromRepo() {
+  try {
+    const url = './data.xlsx?ts=' + Date.now();
+    const resp = await fetch(url, { cache: 'no-store' });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const buf = await resp.arrayBuffer();
+    const data = parseXLSXBuffer(buf);
+    if (!data.length) throw new Error('Tidak ada baris data terbaca');
+    RAW = data;
+    setDataSourceLabel('🟢 Live dari data.xlsx (' + data.length + ' record)');
+    refreshAll();
+  } catch (e) {
+    // file:// di Chrome akan blocked → fall back ke data embedded
+    setDataSourceLabel('Data bawaan (' + RAW.length + ' record)');
+    console.warn('Tidak bisa fetch data.xlsx, pakai data embedded:', e.message);
+  }
+}
+
+// Upload manual sebagai fallback (untuk uji-coba lokal tanpa server)
+document.getElementById('excelUpload').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  setUploadStatus('Memuat ' + file.name + '…');
+  try {
+    const buf = await file.arrayBuffer();
+    const data = parseXLSXBuffer(buf);
+    if (!data.length) throw new Error('Tidak ada baris data terbaca');
+    RAW = data;
+    setDataSourceLabel('📂 Upload: ' + file.name + ' (' + data.length + ' record)', true);
+    setUploadStatus('✓ Berhasil load ' + data.length + ' record', 'success');
+    refreshAll();
+  } catch (err) {
+    setUploadStatus('✗ Gagal: ' + err.message, 'error');
+  } finally {
+    e.target.value = '';
+  }
+});
+
+// Jalankan auto-fetch saat halaman pertama dimuat
+loadXLSXFromRepo();
 </script>
 </body>
 </html>
