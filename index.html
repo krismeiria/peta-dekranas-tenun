@@ -89,9 +89,6 @@
     <div class="filter-group data-source">
       <h3>Sumber Data</h3>
       <div id="dataSourceLabel" class="data-source-label">Memuat data.xlsx…</div>
-      <label for="excelUpload" class="upload-btn">📂 Upload Manual (offline)</label>
-      <input type="file" id="excelUpload" accept=".xlsx,.xls" style="display:none">
-      <div id="uploadStatus" class="upload-status"></div>
     </div>
     <div class="filter-group">
       <h3>Filter Tahun Program</h3>
@@ -611,29 +608,59 @@ if (window.ResizeObserver) {
 }
 
 // === Live data: baca data.xlsx dari repo (GitHub Pages) ===
-// Struktur Excel: Sheet1, header di baris ke-5 (index 4).
-// Kolom: NO | TAHUN | KATEGORI | USER | SK TAHAP | PROVINSI | KAB/KOTA | NAMA LEMBAGA | JENIS | PESERTA | NILAI BANTUAN | MERINTIS | BELUM MERINTIS | BELUM MENGISI | PERSENTASE
+// Parser pakai DETEKSI HEADER (tahan banting kalau urutan kolom berubah).
 function parseXLSXBuffer(buf) {
   const wb = XLSX.read(buf, { type: 'array' });
   const sheet = wb.Sheets[wb.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
+
+  // Cari baris header: yang isinya mengandung "TAHUN" + "KAB"
+  let headerIdx = -1;
+  for (let i = 0; i < Math.min(rows.length, 12); i++) {
+    const txt = (rows[i] || []).map(c => String(c||'').toUpperCase()).join('|');
+    if (txt.includes('TAHUN') && txt.includes('KAB')) { headerIdx = i; break; }
+  }
+  if (headerIdx === -1) throw new Error('Baris header tidak ditemukan di Excel');
+
+  const header = (rows[headerIdx] || []).map(c => String(c||'').toUpperCase().replace(/\s+/g,' ').trim());
+  const find = (pred) => { for (let i=0; i<header.length; i++) if (pred(header[i])) return i; return -1; };
+
+  const idx = {
+    tahun:    find(h => h.includes('TAHUN')),
+    kategori: find(h => h.includes('KATEGORI')),
+    provinsi: find(h => h === 'PROVINSI' || h.includes('PROVINSI')),
+    kab:      find(h => h.includes('KAB')),
+    lembaga:  find(h => h.includes('LEMBAGA')),
+    peserta:  find(h => h.includes('PESERTA')),
+    nilai:    find(h => h.includes('NILAI')),
+    belum:    find(h => h.includes('BELUM MERINTIS') || h.includes('BELUM MERINTIS USAHA')),
+    merintis: find(h => h.includes('MERINTIS') && !h.includes('BELUM') && !h.includes('PERSENTASE')),
+    persen:   find(h => h.includes('PERSENTASE'))
+  };
+
+  // Cek minimal kolom ada
+  for (const k of ['tahun','kab','peserta','nilai','merintis','belum']) {
+    if (idx[k] === -1) throw new Error('Kolom "' + k + '" tidak ditemukan di header Excel');
+  }
+
   const data = [];
-  for (let i = 5; i < rows.length; i++) {
+  for (let i = headerIdx + 1; i < rows.length; i++) {
     const r = rows[i];
-    if (!r || r[1] == null || r[6] == null) continue;
-    const tahun = parseInt(r[1], 10);
-    if (isNaN(tahun)) continue;
+    if (!r) continue;
+    const tahun = parseInt(r[idx.tahun], 10);
+    const kab   = String(r[idx.kab] || '').trim();
+    if (isNaN(tahun) || !kab) continue;
     data.push({
       TAHUN: tahun,
-      KATEGORI: String(r[2] || '').trim(),
-      PROVINSI: String(r[5] || '').trim(),
-      KAB_KOTA: String(r[6] || '').trim(),
-      NAMA_LEMBAGA: String(r[7] || '').trim(),
-      PESERTA: +r[9] || 0,
-      NILAI_BANTUAN: +r[10] || 0,
-      MERINTIS: +r[11] || 0,
-      BELUM_MERINTIS: +r[12] || 0,
-      PERSENTASE: +r[14] || 0
+      KATEGORI:     idx.kategori >= 0 ? String(r[idx.kategori] || '').trim() : '',
+      PROVINSI:     idx.provinsi >= 0 ? String(r[idx.provinsi] || '').trim() : '',
+      KAB_KOTA:     kab,
+      NAMA_LEMBAGA: idx.lembaga  >= 0 ? String(r[idx.lembaga]  || '').trim() : '',
+      PESERTA:        +r[idx.peserta]  || 0,
+      NILAI_BANTUAN:  +r[idx.nilai]    || 0,
+      MERINTIS:       +r[idx.merintis] || 0,
+      BELUM_MERINTIS: +r[idx.belum]    || 0,
+      PERSENTASE:   idx.persen >= 0 ? (+r[idx.persen] || 0) : 0
     });
   }
   return data;
@@ -660,12 +687,6 @@ function setDataSourceLabel(text, isCustom) {
   el.classList.toggle('custom', !!isCustom);
 }
 
-function setUploadStatus(text, type) {
-  const el = document.getElementById('uploadStatus');
-  el.textContent = text || '';
-  el.className = 'upload-status' + (type ? ' ' + type : '');
-}
-
 function refreshAll() {
   rebuildDropdownOptions();
   render();
@@ -690,26 +711,6 @@ async function loadXLSXFromRepo() {
     console.warn('Tidak bisa fetch data.xlsx, pakai data embedded:', e.message);
   }
 }
-
-// Upload manual sebagai fallback (untuk uji-coba lokal tanpa server)
-document.getElementById('excelUpload').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  setUploadStatus('Memuat ' + file.name + '…');
-  try {
-    const buf = await file.arrayBuffer();
-    const data = parseXLSXBuffer(buf);
-    if (!data.length) throw new Error('Tidak ada baris data terbaca');
-    RAW = data;
-    setDataSourceLabel('📂 Upload: ' + file.name + ' (' + data.length + ' record)', true);
-    setUploadStatus('✓ Berhasil load ' + data.length + ' record', 'success');
-    refreshAll();
-  } catch (err) {
-    setUploadStatus('✗ Gagal: ' + err.message, 'error');
-  } finally {
-    e.target.value = '';
-  }
-});
 
 // Jalankan auto-fetch saat halaman pertama dimuat
 loadXLSXFromRepo();
